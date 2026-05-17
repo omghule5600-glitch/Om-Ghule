@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "User Public Profile",
+      "description": "Publicly accessible user information",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "createdAt"]
+    },
+    "UserPrivate": {
+      "title": "User Private Data",
+      "description": "Sensitive user information",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "preferences": { 
+          "type": "object",
+          "properties": {
+            "theme": { "type": "string", "enum": ["light", "dark"] },
+            "timezone": { "type": "string" },
+            "preferredModel": { "type": "string" },
+            "notifications": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "taskUpdates": { "type": "boolean" },
+                "systemAlerts": { "type": "boolean" },
+                "aiResponses": { "type": "boolean" }
+              }
+            }
+          }
+        },
+        "apiKeys": {
+          "type": "object",
+          "properties": {
+            "openai": { "type": "string" },
+            "anthropic": { "type": "string" },
+            "perplexity": { "type": "string" }
+          }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email"]
+    },
+    "Task": {
+      "title": "Automation Task",
+      "description": "A task created by a user for automation",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "command": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "failed"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "action": { "type": "string" },
+        "structuredPrompt": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "command", "status", "createdAt"]
+    },
+    "ExecutionHistory": {
+      "title": "Execution History",
+      "description": "Log of automated task executions",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string" },
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "result": { "type": "string" },
+        "executedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "userId", "action", "executedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}/public/profile": {
+      "schema": "UserPublic",
+      "description": "User public profiles"
+    },
+    "users/{userId}/private/info": {
+      "schema": "UserPrivate",
+      "description": "User sensitive data"
+    },
+    "tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Global task collection"
+    },
+    "history/{historyId}": {
+      "schema": "ExecutionHistory",
+      "description": "Execution logs"
+    }
+  }
+}

@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitives
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isEmailVerified() { return request.auth.token.email_verified == true; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // 2. Validation Blueprints
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['displayName', 'createdAt']) 
+        && data.keys().size() <= 6
+        && data.displayName is string && data.displayName.size() <= 100
+        && (!data.keys().hasAny(['photoURL']) || (data.photoURL is string && data.photoURL.size() <= 2000));
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['email'])
+        && data.keys().size() <= 12
+        && data.email == request.auth.token.email
+        && isEmailVerified()
+        && (!data.keys().hasAny(['apiKeys']) || data.apiKeys is map);
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['userId', 'title', 'command', 'status', 'createdAt'])
+        && data.keys().size() <= 12
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() <= 500
+        && data.command is string && data.command.size() <= 2000
+        && data.status in ['pending', 'processing', 'completed', 'failed', 'active'];
+    }
+
+    function isValidHistory(data) {
+      return data.keys().hasAll(['taskId', 'userId', 'action', 'executedAt'])
+        && data.keys().size() <= 6
+        && data.userId == request.auth.uid
+        && data.executedAt == request.time;
+    }
+
+    // Phase 4: Match Blocks
+    
+    // Users
+    match /users/{userId} {
+      match /public/profile {
+        allow read: if isSignedIn();
+        allow create: if isOwner(userId) && isValidUserPublic(incoming()) && incoming().createdAt == request.time;
+        allow update: if isOwner(userId) && isValidUserPublic(incoming()) 
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          && (!incoming().keys().hasAny(['updatedAt']) || incoming().updatedAt == request.time);
+      }
+      match /private/info {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidUserPrivate(incoming());
+        allow update: if isOwner(userId) && isValidUserPrivate(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['preferences', 'updatedAt', 'apiKeys'])
+          && (!incoming().keys().hasAny(['updatedAt']) || incoming().updatedAt == request.time);
+      }
+    }
+
+    // Tasks
+    match /tasks/{taskId} {
+      allow get: if isOwner(existing().userId);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(taskId) && isValidTask(incoming()) && incoming().createdAt == request.time;
+      allow update: if isOwner(existing().userId) && isValidTask(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action: Update Status
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && incoming().updatedAt == request.time) ||
+          // Action: Edit Details
+          (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'command', 'priority', 'updatedAt']) && incoming().updatedAt == request.time)
+        );
+      allow delete: if isOwner(existing().userId);
+    }
+
+    // History
+    match /history/{historyId} {
+      allow get: if isOwner(existing().userId);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(historyId) && isValidHistory(incoming());
+      // No updates to history - immutable logs
+      allow delete: if isOwner(existing().userId);
+    }
+  }
+}

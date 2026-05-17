@@ -1,0 +1,10 @@
+{
+  "name": "Synthra AI",
+  "description": "An intelligent task automation platform featuring voice-command triggers, automated workflows, and a secure user dashboard powered by Gemini AI.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
